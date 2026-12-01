@@ -2,8 +2,8 @@
 
 Implemented on top of the existing LangChain SemanticChunker, HuggingFaceEmbeddings,
 and Sentence Transformers design. `data_pipeline/chunker.py` handles inputs, metadata,
-size limits and output. `chunking/semantic.py` retains the splitting algorithm and
-old demo APIs. The character baseline and comparison tool remain available.
+size limits, output and the splitting algorithm. The Oct character baseline and
+comparison tool were removed (kept at git tag `oct8-demo`).
 
 ## Run
 

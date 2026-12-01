@@ -57,15 +57,17 @@ integer section index. MCP reads the `served_units` view and its effective acces
   query it.
 - embed/ is the shared embedding interface used by BOTH data_pipeline/embedder.py and
   mcp_server/. Questions must be embedded with the same model as stored units.
-- eval/ (planned): demo questions and scoring. docs/: required write-ups.
+- docs/: required write-ups. (No eval/ yet; the placeholder was removed Dec 1.)
 - deployment/ contains explicitly non-deployable scaffolding and notes.
 - data_pipeline/scraper/ is the scraper (package): link file -> robots/ToS check -> polite
   fetch (cached) -> trafilatura extraction with headings -> clean -> quality gates -> one clean
   doc JSON per page + a source registry. Also `ingest-internal` for internal .txt files.
   Run `python3 -m data_pipeline.scraper <parse|probe|run|report|show|export-sections|
-  ingest-internal>`; details in data_pipeline/scraper/README.md. data_pipeline/scc/scrape.sh is
-  the SCC batch job.
-- chunking/ retains algorithms and comparisons. See docs/chunking.md.
+  ingest-internal>`; details in data_pipeline/scraper/README.md.
+- data_pipeline/run_pipeline.py runs all stages in order into one run folder
+  (`--from/--to`, `--dry-run`; upload only with `--upload`). data_pipeline/scc/run_pipeline.sh is
+  the SCC batch job for it; scc/chunk.sh runs chunking alone. See docs/chunking.md for chunking.
+- No synthetic data in the repo or pipeline (removed Dec 1). Unit tests use small inline fixtures.
 - data/urls/public_urls_compiled.txt is the source list (412 URLs, categories 1, 2, 10).
   data/scrape/ holds the manifest and run reports (URLs and statuses only). Scraped page text and
   internal files are gitignored (data/output/, data/internal/); on SCC they live in team-only
@@ -106,7 +108,6 @@ markdown .txt; ingest with `python3 -m data_pipeline.scraper ingest-internal`. S
 gitignored data/internal/ locally or a team-only SCC folder. Never commit them, copy real internal
 text into code, tests or samples, or log it. Records keep `visibility: internal` and
 `sensitivity` (default confidential); keep [INFERRED]/[UNKNOWN] tags as low-confidence.
-Tests use data/samples/synthetic_internal/.
 Serving rule (user decision, Nov 14): the endpoint is for Brian, so internal units are served like
 public ones and may be loaded to the hosted DB. Results keep their `visibility`/`sensitivity`
 labels so internal sources are identifiable. Still never commit internal text to git.

@@ -15,15 +15,14 @@ sales-knowledge-project/
 │
 ├── data_pipeline/
 │   ├── scraper/            # scraper package (see data_pipeline/scraper/README.md)
-│   ├── scc/scrape.sh       # SCC batch job for the scraper
-│   ├── cleaner.py          # points to the scraper's cleaning code
+│   ├── scc/                # SCC batch jobs: run_pipeline.sh (whole pipeline), chunk.sh
 │   ├── chunker.py
 │   ├── extractor.py
 │   ├── validator.py
 │   ├── deduplicator.py
 │   ├── embedder.py
 │   ├── uploader.py
-│   └── run_pipeline.py
+│   └── run_pipeline.py     # runs every stage in order (see below)
 │
 ├── embed/                  # shared embedding interface (pipeline AND MCP server)
 │   ├── __init__.py
@@ -31,7 +30,6 @@ sales-knowledge-project/
 │
 ├── prompts/
 │   ├── extraction_prompt.txt
-│   ├── validation_prompt.txt
 │   └── classification_prompt.txt
 │
 ├── schemas/
@@ -39,7 +37,8 @@ sales-knowledge-project/
 │   └── metadata_schema.json
 │
 ├── database/
-│   ├── schema.sql
+│   ├── migrations/001_init.sql
+│   ├── migrate.py
 │   ├── queries.py
 │   └── connection.py
 │
@@ -48,23 +47,19 @@ sales-knowledge-project/
 │   ├── tools.py
 │   ├── retrieval.py
 │   ├── filters.py
-│   └── ranking.py
+│   ├── ranking.py
+│   └── landing.py          # status page at /
 │
 ├── tests/
-│   ├── test_chunking.py
 │   ├── test_extraction.py
 │   ├── test_database.py
 │   └── test_mcp_tools.py
 │
-├── eval/                   # planned: demo questions and scoring
-│   ├── README.md
-│   └── run_eval.py
-│
 ├── docs/                   # extraction methodology, MCP tool schema (outlines)
 │
+├── Dockerfile, heroku.yml  # MCP server image (Heroku)
+│
 └── deployment/
-    ├── Procfile
-    ├── runtime.txt
     └── heroku_notes.md
 ```
 
@@ -79,24 +74,40 @@ python3 -m pip install -r requirements.txt
 echo "SCRAPER_CONTACT=<team email>" >> .env        # goes in the scraper's User-Agent
 python3 -m data_pipeline.scraper parse                 # link file -> manifest
 python3 -m data_pipeline.scraper run --category 1,2    # scrape (resumable)
-python3 -m data_pipeline.scraper export-sections       # -> data/output/sections.json
 python3 -m data_pipeline.chunker --input data/output/scrape/clean --threshold 90
-python3 -m chunking.character 500 50
-python3 -m chunking.compare
 python3 -m pytest tests
 ```
 
-The scraper writes one clean JSON doc per page to `data/output/scrape/clean/` plus a source
-registry; `export-sections` flattens them into `data/output/sections.json`. The production semantic runner reads clean documents directly and writes
-`data/output/chunking/chunks_semantic.json` plus a summary. The older demo chunkers
-read exported sections and write their outputs under `data/output/`. The comparison
-also writes `comparison.html`. For an offline character-chunking demo:
+## Run the whole pipeline
+
+`data_pipeline/run_pipeline.py` chains every stage: scrape -> (internal ingest) -> chunk ->
+extract -> validate -> dedupe -> embed -> upload. Each stage is the same command you could
+run by hand; the runner only passes file paths along and keeps one run's outputs together in
+`data/output/runs/<date>/`. Extraction calls Claude (`ANTHROPIC_API_KEY` in `.env`) and costs
+money. Upload writes to `DATABASE_URL` and only runs with `--upload`, after a preflight: it
+shows the target host and unit counts, checks every unit has an id and a 384-dim embedding,
+refuses a run with under 80% of the units already loaded *for the same documents* (new sources
+always pass; `--allow-shrink` overrides), then
+prints an uploader dry run before writing. Upload adds/overwrites by id; it never deletes.
+
+Scraping skips URLs already scraped, but chunking covers every page, so without `--only-new`
+extraction re-runs on all chunks (as costly as a full run). `--only-new` keeps only chunks from
+documents not yet in the database (full chunker output saved as `chunks_all.json`). Pages whose
+content changed are not re-extracted in that mode; do a full run for that.
 
 ```bash
-mkdir -p data/output
-cp data/samples/sections.json data/output/sections.json
-python3 -m chunking.character 500 50
+python3 -m data_pipeline.run_pipeline --dry-run                    # show the commands
+python3 -m data_pipeline.run_pipeline --categories 1,2,10          # scrape .. embed
+python3 -m data_pipeline.run_pipeline --only-new                   # after adding links: only new docs
+python3 -m data_pipeline.run_pipeline --from extract --run-dir data/output/runs/2026-12-01  # resume
+python3 -m data_pipeline.run_pipeline --from upload --upload --run-dir data/output/runs/2026-12-01
+qsub -P sparkgrp data_pipeline/scc/run_pipeline.sh                  # same, on SCC (project space)
 ```
+
+The scraper writes one clean JSON doc per page to `data/output/scrape/clean/` plus a source
+registry. The semantic chunker reads clean documents directly and writes
+`data/output/chunking/chunks_semantic.json` plus a summary. The Oct demo chunkers
+(character vs semantic comparison) were removed; they are kept at git tag `oct8-demo`.
 
 Semantic chunking requires the listed LangChain/sentence-transformers dependencies
 and downloads its embedding model on first use.

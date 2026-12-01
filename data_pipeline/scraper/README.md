@@ -20,14 +20,15 @@ python3 -m data_pipeline.scraper run --category 1,2 --sample-per-domain 2   # pi
 python3 -m data_pipeline.scraper run --category 1,2             # full run (resumable: skips URLs already ok)
 python3 -m data_pipeline.scraper show <doc_id or url>           # eyeball one clean doc
 python3 -m data_pipeline.scraper report                         # rebuild scrape_report.csv + summary.md
-python3 -m data_pipeline.scraper export-sections                # flat data/output/sections.json for chunking/
+python3 -m data_pipeline.scraper export-sections                # legacy flat data/output/sections.json
 python3 -m pytest tests/scraper                   # offline tests
 ```
 
 Useful `run` flags: `--domain x.com`, `--limit N`, `--refetch` (ignore the raw cache and download
 again), `--force` (re-process URLs already `ok`, e.g. after changing cleaning rules; uses the cache).
 
-On SCC: `qsub -P <project> data_pipeline/scc/scrape.sh` (see the script for settings).
+On SCC: scraping is the first stage of `qsub -P sparkgrp data_pipeline/scc/run_pipeline.sh`
+(run only it with `-v TO=scrape`).
 
 ## Where things go
 
@@ -105,19 +106,15 @@ Internal knowledge arrives as markdown `.txt` files. They are not scraped; this 
 into the same clean-doc format, marked `visibility: "internal"`, so chunking and extraction treat
 them like any other doc and access control can filter them later.
 
-**Do not put real internal files anywhere until the team has written confirmation from the client.**
-Build and demo with the synthetic sample instead.
+Internal files are allowed (client confirmation on file, Nov 3) but must stay in a folder git can't
+see (gitignored `data/internal/` locally, or team-only SCC project space). Never commit them.
 
 ```bash
-# Synthetic sample (committed, invented data)
-python3 -m data_pipeline.scraper ingest-internal --dir data/samples/synthetic_internal   # -> data/output/internal_synthetic/
-
-# Real files: a folder git can't see
 INTERNAL_DIR=/projectnb/<project>/internal INTERNAL_OUT=/projectnb/<project>/internal_out \
   python3 -m data_pipeline.scraper ingest-internal
 ```
 
-Input folder: `*.txt` files in this layout (see `data/samples/synthetic_internal/role_glossary_header_format.txt`):
+Input folder: `*.txt` files in this layout:
 
 ```
 TITLE LINE (no #)
