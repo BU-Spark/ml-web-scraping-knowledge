@@ -6,8 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from chunking.semantic import chunk_semantic, make_chunker
-from data_pipeline.chunker import chunk_documents, main, read_documents
+from data_pipeline.chunker import chunk_documents, chunk_semantic, main, make_chunker, read_documents
 
 SETTINGS = {'min_chunk_chars': 20, 'max_chunk_chars': 120, 'model': 'test-only', 'threshold': 90}
 
@@ -141,6 +140,15 @@ class ChunkPipelineTests(unittest.TestCase):
         spans = chunk_semantic(text, splitter, min_chunk_chars=1)
         self.assertTrue(spans)
         self.assertEqual(''.join(''.join(text[a:b].split()) for a, b in spans), ''.join(text.split()))
+
+    def test_semantic_offsets_without_model_download(self):
+        class FixedChunker:
+            def split_text(self, text):
+                return ['First sentence. Second sentence.', 'Third sentence. Fourth sentence.']
+        text = 'First sentence.  Second sentence.\nThird sentence. Fourth sentence.'
+        spans = chunk_semantic(text, FixedChunker(), min_chunk_chars=1)
+        self.assertEqual([text[a:b] for a, b in spans],
+                         ['First sentence.  Second sentence.', 'Third sentence. Fourth sentence.'])
 
 
 if __name__ == '__main__':

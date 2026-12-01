@@ -14,10 +14,83 @@ import os
 from pathlib import Path
 import re
 
-from chunking.semantic import chunk_semantic, load_embeddings, make_chunker, MODEL_NAME
-
 logger = logging.getLogger(__name__)
 TAG_PATTERN = re.compile(r'\[(INFERRED|UNKNOWN|IN TITLE)\]', re.IGNORECASE)
+
+# Semantic splitting (LangChain SemanticChunker): embed sentences, cut where the meaning
+# distance between neighbouring sentences jumps. Offsets always point at the original text.
+MODEL_NAME = "all-MiniLM-L6-v2"  # must match embed/ and migration 001 (384 dims)
+SENTENCE_SPLIT = r"(?<=[.?!])\s+"  # same default LangChain uses
+MIN_SENTENCES_TO_SPLIT = 4  # sections with fewer sentences stay as one chunk
+
+
+def load_embeddings(model_name=MODEL_NAME, device="cpu", batch_size=32):
+    """Load the free sentence-embedding model (downloads it the first time)."""
+    from langchain_huggingface import HuggingFaceEmbeddings
+
+    return HuggingFaceEmbeddings(
+        model_name=model_name,
+        model_kwargs={"device": device},
+        encode_kwargs={"normalize_embeddings": True, "batch_size": batch_size},
+    )
+
+
+def make_chunker(embeddings, threshold=90, min_chunk_chars=200):
+    """Build the LangChain chunker. `embeddings` is any LangChain Embeddings object."""
+    if not 0 <= threshold <= 100 or min_chunk_chars < 1:
+        raise ValueError("threshold must be 0..100 and min_chunk_chars must be positive")
+    from langchain_experimental.text_splitter import SemanticChunker
+
+    return SemanticChunker(
+        embeddings,
+        breakpoint_threshold_type="percentile",
+        breakpoint_threshold_amount=threshold,
+        min_chunk_size=min_chunk_chars,
+        sentence_split_regex=SENTENCE_SPLIT,
+    )
+
+
+def _locate_spans(text, pieces):
+    """Find where each chunk sits in the original text, as (start, end) offsets.
+
+    LangChain returns chunk strings, and it re-joins sentences with single
+    spaces, so a chunk can differ from the original in whitespace. We match
+    word by word, ignoring whitespace differences, so the offsets always point
+    at the original text. (LangChain's own add_start_index is not used because
+    it drifts: it adds up chunk lengths and ignores the removed whitespace.)
+    """
+    spans = []
+    cursor = 0
+    for piece in pieces:
+        words = piece.split()
+        if not words:
+            continue
+        pattern = re.compile(r"\s*(" + r"\s+".join(re.escape(w) for w in words) + ")")
+        match = pattern.match(text, cursor)
+        if match is None:
+            raise ValueError("could not align semantic chunk with original section")
+        spans.append((match.start(1), match.end(1)))
+        cursor = match.end(1)
+    if text[cursor:].strip():
+        raise ValueError("semantic splitter did not cover the complete section")
+    return spans
+
+
+def _merge_small_tail(spans, min_chunk_chars):
+    """LangChain only merges small chunks forward, so fix a tiny last chunk here."""
+    if len(spans) > 1 and spans[-1][1] - spans[-1][0] < min_chunk_chars:
+        spans[-2:] = [(spans[-2][0], spans[-1][1])]
+    return spans
+
+
+def chunk_semantic(text, chunker, min_chunk_chars=200):
+    """Return (start, end) character spans into one section's text, one per semantic chunk."""
+    if not text.strip():
+        return []
+    if len(re.split(SENTENCE_SPLIT, text)) < MIN_SENTENCES_TO_SPLIT:
+        return [(0, len(text))]
+    spans = _locate_spans(text, chunker.split_text(text))
+    return _merge_small_tail(spans, min_chunk_chars)
 
 
 def digest(value):

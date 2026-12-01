@@ -26,8 +26,6 @@ from data_pipeline.scraper import clean, config
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 FENCE = re.compile(r"^\s*(```|~~~)")
 BULLET = re.compile(r"^\s*[*+]\s+")
-# The one committed input folder: invented sample data, so it's allowed to be tracked by git.
-SYNTHETIC_DIR = Path("data/samples/synthetic_internal")
 REGISTRY_COLUMNS = ["doc_id", "source_file", "title", "category", "sensitivity", "status", "reason",
                     "word_count", "content_sha256", "ingested_at", "clean_path"]
 
@@ -226,15 +224,10 @@ def ingest_file(path, rel, meta, seen_hashes):
 
 def ingest(in_dir=None, out_dir=None, log=print):
     in_dir = Path(in_dir or config.INTERNAL_DIR)
-    if out_dir is None and in_dir.resolve() == SYNTHETIC_DIR.resolve():
-        out_dir = config.INTERNAL_OUT.parent / "internal_synthetic"  # never mix with real internal docs
     out_dir = Path(out_dir or config.INTERNAL_OUT)
     if not in_dir.exists():
         raise SystemExit(f"{in_dir} not found. Set INTERNAL_DIR or create the folder.")
-    if in_dir.resolve() == SYNTHETIC_DIR.resolve():
-        check_not_tracked(out_dir)
-    else:
-        check_not_tracked(in_dir, out_dir)
+    check_not_tracked(in_dir, out_dir)
     meta = load_metadata(in_dir)
     files = sorted(p for p in in_dir.rglob("*") if p.suffix.lower() == ".txt" and p.is_file())
     clean_dir = out_dir / "clean"
