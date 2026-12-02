@@ -1,7 +1,7 @@
 # Connecting to the Sales Knowledge MCP server
 
 For: anyone connecting an agent to the server (Brian first).
-Full tool reference: [mcp_tool_schema.md](mcp_tool_schema.md). Deployment: [../deployment/heroku_notes.md](../deployment/heroku_notes.md).
+Full tool reference: [mcp_tool_map.md](mcp_tool_map.md). Deployment: [../deployment/heroku_notes.md](../deployment/heroku_notes.md).
 
 > **Status:** live since Nov 16, 2026. Open https://bu-research-7dc3f331235a.herokuapp.com/ in a
 > browser to check it is up and see how many knowledge units are loaded.

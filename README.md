@@ -159,7 +159,7 @@ Do not force-push or include AI co-author lines. The Oct 8 demo remains availabl
 ## MCP retrieval tools
 
 Nine MCP tools are implemented against the Postgres `served_units` view. See
-[tool contracts and setup](docs/mcp_tool_schema.md) for local Streamable HTTP usage,
+[tool contracts and setup](docs/mcp_tool_map.md) for local Streamable HTTP usage,
 examples, filters, schema details, and analysis/scoring limitations. Run
 `python3 -m mcp_server.server` after installing requirements and configuring the
 existing store's `DATABASE_URL`. This does not apply migrations or deploy the app.
