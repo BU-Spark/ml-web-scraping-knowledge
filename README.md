@@ -1,66 +1,70 @@
 # Sales Knowledge Extraction and MCP Retrieval System
 
-BU DS 549 capstone for Salesforce. The current direction is a public sales
-best-practice and know-how retrieval system, pending sponsor confirmation.
-Public recommendations must not be described as proven seller outcomes.
+BU Spark! DS 549 capstone (Fall 2026) for Salesforce. We turn public sales best-practice pages
+(and a small set of internal Salesforce documents) into short, cited **knowledge units**, store
+them in Postgres with pgvector, and serve them to Salesforce agents through an **MCP server** with
+category-specific tools. Public recommendations are never described as proven seller outcomes: a
+citation means "a source says this", not "this was shown to work".
+
+## Project goals
+
+- Give a Salesforce agent a trustworthy way to look up sales know-how and evidence, with every
+  answer traceable to a source URL, publisher, date and an exact supporting quote.
+- Keep only what the client defines as useful: **know-how** (a practical way to do something) and
+  **knowledge** (evidence-backed experience). Drop common sense and generic content. Definitions:
+  [docs/categories_and_terms.md](docs/categories_and_terms.md).
+- Cover three categories: Sales Methodology and Process, Segmentation and Territory, and
+  Enablement Operations.
+- Make the pipeline repeatable, so new sources or categories can be added without a rewrite.
+
+## What the project delivered (outputs)
+
+| Output | Where |
+|---|---|
+| Live MCP server (9 tools, no login) | https://bu-research-7dc3f331235a.herokuapp.com/mcp (status page at `/`) |
+| Connection guide for agents | [docs/mcp_setup.md](docs/mcp_setup.md), tool contracts in [docs/mcp_tool_map.md](docs/mcp_tool_map.md) |
+| Knowledge store (Heroku Postgres + pgvector) | schema in `database/migrations/001_init.sql`; 356 documents, 6,004 chunks, 4,335 validated units loaded Nov 16 |
+| Pipeline code: scrape, chunk, extract, validate, dedupe, embed, upload | `data_pipeline/`, one command in [Run the whole pipeline](#run-the-whole-pipeline) |
+| Extraction methodology (how pages become units, what was checked, limits) | [docs/extraction_methodology.md](docs/extraction_methodology.md) |
+| Deployment and redeploy steps | [deployment/heroku_notes.md](deployment/heroku_notes.md) |
+
+Numbers for the public run: 412 source URLs, 356 scraped successfully, 6,004 chunks, 4,805 units
+extracted, 4,343 kept as know-how or knowledge, 4,335 passed validation (see the methodology doc).
+There is no dashboard; the demo is the live MCP endpoint and its status page.
 
 ## Repository structure
 
 ```text
-sales-knowledge-project/
+├── README.md, CLAUDE.md          # this file; working rules and client decisions
+├── requirements.txt              # pipeline dependencies
+├── requirements-server.txt       # MCP server only (no PyTorch)
+├── .env.example                  # variable names only; never commit real values
+├── Dockerfile, heroku.yml        # MCP server image (Heroku)
 │
-├── README.md
-├── requirements.txt
-├── .env.example
+├── data/
+│   ├── urls/public_urls_compiled.txt   # source list (412 URLs, categories 1, 2, 10)
+│   ├── scrape/                         # manifest and run reports (URLs and statuses only)
+│   └── samples/                        # small public samples
 │
 ├── data_pipeline/
 │   ├── scraper/            # scraper package (see data_pipeline/scraper/README.md)
 │   ├── scc/                # SCC batch jobs: run_pipeline.sh (whole pipeline), chunk.sh
-│   ├── chunker.py
-│   ├── extractor.py
-│   ├── validator.py
-│   ├── deduplicator.py
-│   ├── embedder.py
-│   ├── uploader.py
-│   └── run_pipeline.py     # runs every stage in order (see below)
+│   ├── chunker.py          # semantic chunks
+│   ├── extractor.py        # Claude extraction of knowledge units
+│   ├── validator.py        # schema, retention and evidence checks
+│   ├── deduplicator.py     # merge same claims across sources
+│   ├── embedder.py         # vectors for each unit
+│   ├── uploader.py         # load into Postgres
+│   └── run_pipeline.py     # runs every stage in order
 │
 ├── embed/                  # shared embedding interface (pipeline AND MCP server)
-│   ├── __init__.py
-│   └── model.py
-│
-├── prompts/
-│   ├── extraction_prompt.txt
-│   └── classification_prompt.txt
-│
-├── schemas/
-│   ├── knowledge_unit_schema.json
-│   └── metadata_schema.json
-│
-├── database/
-│   ├── migrations/001_init.sql
-│   ├── migrate.py
-│   ├── queries.py
-│   └── connection.py
-│
-├── mcp_server/
-│   ├── server.py
-│   ├── tools.py
-│   ├── retrieval.py
-│   ├── filters.py
-│   ├── ranking.py
-│   └── landing.py          # status page at /
-│
-├── tests/
-│   ├── test_extraction.py
-│   ├── test_database.py
-│   └── test_mcp_tools.py
-│
-├── docs/                   # extraction methodology, MCP tool schema (outlines)
-│
-├── Dockerfile, heroku.yml  # MCP server image (Heroku)
-│
-└── deployment/
-    └── heroku_notes.md
+├── prompts/                # extraction and classification prompts
+├── schemas/                # knowledge unit and metadata JSON schemas
+├── database/               # migrations, migrate.py, queries.py, connection.py
+├── mcp_server/             # server, tools, retrieval, filters, ranking, status page
+├── tests/                  # unit tests (python3 -m pytest tests)
+├── docs/                   # chunking, extraction methodology, categories and terms, MCP guides
+└── deployment/             # heroku_notes.md (deploy, update, roll back)
 ```
 
 ## Setup and implemented commands
@@ -172,3 +176,73 @@ This supersedes older authentication-pending notes above.
 See [docs/chunking.md](docs/chunking.md) for the record contract, tags, CLI,
 privacy labels, model settings, and current limitations. Chunks preserve the source
 text and metadata; they are inputs to extraction, not extracted knowledge units.
+
+## Deployment notes
+
+The MCP server runs on the shared Heroku app `bu-research` (one Basic web dyno, about $7/month)
+and reads the Heroku Postgres database attached to it. Heroku builds the `Dockerfile` when you
+push a commit to the `heroku` remote; pushing to GitHub does not deploy.
+
+```bash
+heroku git:remote -a bu-research      # once
+git push heroku HEAD:main             # redeploy the branch you are on (use dev)
+heroku logs --tail -a bu-research     # watch startup
+```
+
+New or re-extracted units do not need a redeploy: run the uploader and the server reads the
+database on every call. Full steps, config variables, health check, rollback and how to turn the
+server off: [deployment/heroku_notes.md](deployment/heroku_notes.md). The dyno keeps billing until
+it is scaled to zero (`heroku ps:scale web=0 -a bu-research`).
+
+## Handoff notes for the next team
+
+**What we did and what this repo contains**
+
+- Scraped 356 of 412 public sources (robots.txt and terms respected; blocked pages are logged,
+  never bypassed), cut them into 6,004 semantic chunks, and extracted 4,335 validated knowledge
+  units with Claude (`claude-sonnet-5-5`).
+- Built the Postgres/pgvector store and a live MCP server with nine tools. Embeddings use
+  `all-MiniLM-L6-v2` (384 dimensions, normalized) in both the pipeline and the server.
+- Wrote the docs the client asked for: methodology, tool map, setup guide, terms and categories.
+
+**Next tasks (roughly in priority order)**
+
+1. **Evaluate the MCP tools.** Agree with the client on example questions and what a good answer
+   looks like, then check whether returned units actually support the agent's answers. Add the
+   tools the client finds missing; the tool set is meant to grow from failed calls.
+2. **Improve out-of-scope handling.** Tool descriptions and input validation should help agents
+   decline questions the tools cannot answer (for example "How do I make pizza?").
+3. **Check claim-versus-quote support.** The validator confirms every evidence quote appears
+   verbatim in its chunk but does not check that the claim is fully supported by the quote.
+   `prompts/validation_prompt.txt` (on the `Aaliyah` branch) is a starting point.
+4. **Fix known extractor issues** in `data_pipeline/extractor.py`: a missing section heading is
+   stored as `None` (the schema needs a string; use `chunk.get("heading") or ""`), and with
+   `tool_choice: auto` the model sometimes returns its `units` list as one block of text, which
+   must be parsed or the chunk retried. Both showed up in the full run and were worked around
+   outside the repo.
+5. **Extract the internal documents** (not done yet) and decide how internal units are
+   identified, since they have no source URL (`internal://<doc_id>` or an optional `source_url`
+   plus a required source path).
+6. **Add sources, categories or an automated crawler** (stretch goal). New categories are new rows
+   in the `categories` table; the category `description` column is still empty.
+7. **Make the embedder support adding new units over time** without re-embedding everything.
+
+**Where to start**
+
+1. Read `CLAUDE.md` (client decisions, terms, working rules), then
+   [docs/extraction_methodology.md](docs/extraction_methodology.md) and
+   [docs/mcp_setup.md](docs/mcp_setup.md).
+2. Connect to the live server (MCP Inspector or an agent) and try a few questions per category.
+3. Run the tests: `python3 -m pytest tests`.
+4. Dry-run the pipeline: `python3 -m data_pipeline.run_pipeline --dry-run`.
+5. You will need: an `ANTHROPIC_API_KEY` for extraction (it costs money; a full public run is
+   about an hour), access to the Heroku app `bu-research` for deploys and the database URL, and
+   access to the team project space on SCC (`/projectnb/sparkgrp/`), where scraped text, chunks
+   and run outputs live. Ask the PM/TPM for access.
+
+**Cautions**
+
+- Scraped text and internal documents are gitignored and must never be committed. Secrets belong in
+  `.env` or environment variables only.
+- The server has no login by client decision; do not send it confidential input.
+- A full extraction run re-sends every chunk to the API. Use `--only-new` after adding links.
