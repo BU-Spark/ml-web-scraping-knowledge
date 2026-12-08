@@ -1,10 +1,9 @@
-In this folder create a copy of the ```DATASETDOC.md``` file, rename it to include the semester and year you worked on the project ```DATASETDOC-[season][2 digit year].md```
+# Dataset documentation
 
-- ```[season]``` – one of ```sp```, ```fa```, ```sum``` to indicate when the project is taking place
-- ```[2 digit year]``` – the year in two digits
+The [Fall 2026 dataset handoff](DATASETDOC-fa26.md) describes the Salesforce sales knowledge corpus, its three categories, and where to find the raw and cleaned data.
 
-Examples: 
-- ```DATASETDOC-fa24.md```
-- ```DATASETDOC-sp25.md```
-  
-Answer all of the questions in the .md file as a part of your project wrapup assignment. 
+- [Source URL list](../data/urls/public_urls_compiled.txt) contains the 412 URLs selected for scraping.
+- [Scrape report](../data/scrape/scrape_report.csv) records the outcome for each URL. Filter to `status=ok` for the 356 usable pages.
+- [Data locations and access](DATASETDOC-fa26.md#where-the-data-lives) covers local and SCC storage, plus the Heroku retrieval store.
+
+[DATASETDOC.md](DATASETDOC.md) is the blank Spark! template.
